@@ -14,6 +14,8 @@ import { cn } from "@/lib/utils";
 import { useSupabase } from "@/providers/supabase-provider";
 import { AppBrandLogo } from "@/components/brand/app-brand-logo";
 import { AdminContextSwitch } from "@/components/layout/admin-context-switch";
+import { LanguageSwitcher } from "@/components/language/language-switcher";
+import { ThemeToggle } from "@/components/theme/theme-toggle";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, useTransition } from "react";
@@ -100,7 +102,7 @@ export function AppSidebar({ className }: { className?: string }) {
           <Link
             href="/app/dashboard"
             className={cn(
-              "relative flex size-14 shrink-0 overflow-hidden rounded-xl ring-1 ring-white/20 [--brand-tile:#0c1f16] dark:[--brand-tile:#1a4331] md:size-16",
+              "relative flex size-14 shrink-0 overflow-hidden rounded-xl ring-1 ring-white/20 [--brand-tile:#13233a] dark:[--brand-tile:#3d62cf] md:size-16",
             )}
             aria-label={t("navigation.goToDashboardAria", { appName: APP_NAME })}
             onMouseEnter={() => prefetchRoute("/app/dashboard")}
@@ -143,6 +145,7 @@ export function AppSidebar({ className }: { className?: string }) {
             <Link
               key={item.href}
               href={item.href}
+              data-tour={`nav-${item.segment}`}
               prefetch
               onMouseEnter={() => prefetchRoute(item.href)}
               onClick={(event) => {
@@ -165,9 +168,10 @@ export function AppSidebar({ className }: { className?: string }) {
               className={cn(
                 "flex min-h-[max(2.75rem,var(--app-tap-target-min))] items-center gap-[length:var(--spacing-app-gap)] rounded-xl py-[length:calc(var(--app-card-padding)*0.55)] pl-3 pr-[length:calc(var(--app-card-padding)*0.55)] transition-all outline-none select-none md:gap-[length:var(--spacing-app-gap)] md:py-[length:calc(var(--app-card-padding)*0.65)] md:pl-[length:calc(var(--app-card-padding)*0.45)] md:pr-[length:calc(var(--app-card-padding)*0.65)]",
                 RN_TEXT_NAV_LINK,
+                "sidebar-nav-item",
                 "focus-visible:ring-2 focus-visible:ring-white/50 focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar",
                 active
-                  ? "bg-white/15 font-semibold text-white"
+                  ? "text-white"
                   : "font-medium text-white/80 hover:bg-white/10 hover:text-white",
                 pending && !active && "bg-white/10 opacity-80",
               )}
@@ -194,7 +198,13 @@ export function AppSidebar({ className }: { className?: string }) {
       <footer
         className="shrink-0 border-t border-sidebar-border px-[length:calc(var(--app-card-padding)*0.35)] py-4 md:px-[length:calc(var(--app-card-padding)*0.45)] md:py-5"
       >
-        <AdminContextSwitch active="app" />
+        <div className="flex flex-col gap-3">
+          <AdminContextSwitch active="app" />
+          <div className="grid grid-cols-2 gap-2">
+            <LanguageSwitcher variant="sidebar" />
+            <ThemeToggle variant="sidebar" />
+          </div>
+        </div>
       </footer>
     </aside>
   );

@@ -1,9 +1,12 @@
 "use client";
 
-import { ChevronDown, ClipboardPaste, MessageSquareText, Plus, Search } from "lucide-react";
+import { ChevronDown, ClipboardPaste, Mail, MessageSquareText, Minus, Phone, Plus, Search, Tag, UserRound, type LucideIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, type FormEvent } from "react";
+import { useCallback, useMemo, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
+
+import { CollapsibleCard } from "@/components/portal/collapsible-card";
+import { CelebrationPopup, type CelebrationState } from "@/components/portal/celebration-popup";
 
 import { Blossom, BotanicalSprig } from "@/components/brand/botanical";
 import { PORTAL_SHEET } from "@/components/portal/sheet-style";
@@ -54,6 +57,7 @@ const FILTER_STATUSES: Record<FilterKey, GuestStatus[]> = {
 };
 /** Long lists get search, filter-by-tile and paging; short lists look as before. */
 const SEARCH_THRESHOLD = 8;
+const NO_GROUP = "\u0000none";
 const PAGE_SIZE = 25;
 
 const initials = (name: string) =>
@@ -78,11 +82,25 @@ export function GuestsView({ guests, sendState }: { guests: GuestRow[]; sendStat
   const [confirmAll, setConfirmAll] = useState(false);
   const [busy, setBusy] = useState(false);
   const [sendMode, setSendMode] = useState<"invite" | "reminder" | null>(null);
+  const [celebration, setCelebration] = useState<CelebrationState>(null);
+  const celebrationSeq = useRef(0);
+  const clearCelebration = useCallback(() => setCelebration(null), []);
+  const celebrate = (c: Omit<NonNullable<CelebrationState>, "id">) => {
+    celebrationSeq.current += 1;
+    setCelebration({ id: celebrationSeq.current, ...c });
+  };
 
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<FilterKey | null>(null);
+  // Which group tab is chosen: null = all, NO_GROUP = guests without a group, otherwise the group name.
+  const [groupFilter, setGroupFilter] = useState<string | null>(null);
   const [limit, setLimit] = useState(PAGE_SIZE);
   const manyGuests = guests.length > SEARCH_THRESHOLD;
+  const allGroupLabels = useMemo(
+    () => [...new Set(guests.map((g) => g.groupLabel).filter((l): l is string => Boolean(l)))].sort((a, b) => a.localeCompare(b)),
+    [guests],
+  );
+  const hasUngrouped = guests.some((g) => !g.groupLabel);
 
   const summary = useMemo(() => summarizeGuests(guests), [guests]);
   const dietRows = useMemo(
@@ -95,9 +113,10 @@ export function GuestsView({ guests, sendState }: { guests: GuestRow[]; sendStat
     return guests.filter(
       (g) =>
         (!filter || FILTER_STATUSES[filter].includes(g.status)) &&
+        (groupFilter === null || (groupFilter === NO_GROUP ? !g.groupLabel : g.groupLabel === groupFilter)) &&
         (!q || g.name.toLowerCase().includes(q) || (g.email ?? "").toLowerCase().includes(q)),
     );
-  }, [guests, query, filter]);
+  }, [guests, query, filter, groupFilter]);
   const shown = useMemo(() => visible.slice(0, limit), [visible, limit]);
   const groups = useMemo(() => {
     const labels = [...new Set(shown.map((g) => g.groupLabel).filter((l): l is string => Boolean(l)))].sort((a, b) => a.localeCompare(b));
@@ -120,6 +139,14 @@ export function GuestsView({ guests, sendState }: { guests: GuestRow[]; sendStat
       if (r.sent > 0 || r.failed > 0) {
         toast.success(r.failed > 0 ? t("portal.guestSend.sentPartial", { sent: r.sent, failed: r.failed }) : t("portal.guestSend.sent", { count: r.sent }));
       }
+      // A party only when everything went out; a partly failed send gets the plain message.
+      if (r.sent > 0 && r.failed === 0) {
+        celebrate(
+          mode === "invite"
+            ? { emoji: "💌", title: t("portal.guestSend.celebrateInviteTitle"), body: t("portal.guestSend.celebrateInviteBody", { count: r.sent }), confetti: true }
+            : { emoji: "📨", title: t("portal.guestSend.celebrateReminderTitle"), body: t("portal.guestSend.celebrateReminderBody", { count: r.sent }) },
+        );
+      }
       if (r.capped > 0) toast.message(t("portal.guestSend.capped", { count: r.capped }));
     }
     router.refresh();
@@ -134,12 +161,12 @@ export function GuestsView({ guests, sendState }: { guests: GuestRow[]; sendStat
     router.refresh();
   }
 
-  const sendBarShown = sendState.enabled && sendState.published && (sendState.inviteCount > 0 || sendState.reminderCount > 0);
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[21rem_minmax(0,1fr)] lg:grid-rows-[repeat(5,auto)_1fr] lg:items-start lg:gap-x-8">
+      <CelebrationPopup celebration={celebration} onDone={clearCelebration} />
       {guests.length === 0 ? (
-        <div className="relative flex flex-col items-center gap-4 overflow-hidden rounded-3xl bg-card px-6 py-10 text-center shadow-rn-card ring-1 ring-gold/40">
+        <div className="relative flex flex-col items-center gap-4 overflow-hidden rounded-3xl bg-card px-6 py-10 text-center lg:col-span-2 shadow-rn-card ring-1 ring-gold/40">
           <Blossom className="size-10 text-gold" filled />
           <p className="text-app-base text-muted-foreground">{t("portal.guests.empty")}</p>
           <Button type="button" variant="success" size="cta" onClick={() => setSheet({ ...emptyDraft })}>
@@ -153,13 +180,13 @@ export function GuestsView({ guests, sendState }: { guests: GuestRow[]; sendStat
         </div>
       ) : (
         <>
+          <div className="flex flex-col gap-6 lg:col-start-1 lg:mb-6">
           <section className="relative flex flex-col gap-4 overflow-hidden rounded-3xl bg-card p-5 shadow-rn-card ring-1 ring-gold/40">
             <BotanicalSprig className="absolute -right-3 -top-3 h-28 w-20 text-primary/15" />
-            <p className="relative font-serif text-3xl font-semibold leading-none">{t("portal.guests.countLine", { count: summary.total })}</p>
             {summary.invited === 0 ? (
               <p className="text-app-sm text-muted-foreground">{t("portal.guests.comingSoon")}</p>
             ) : (
-              <ul className="relative grid grid-cols-2 gap-2.5 text-app-sm font-semibold sm:grid-cols-4">
+              <ul className="relative grid grid-cols-2 gap-2.5 text-app-sm font-semibold sm:grid-cols-4 lg:grid-cols-2">
                 <li><button type="button" aria-pressed={filter === "coming"} onClick={() => { setFilter(filter === "coming" ? null : "coming"); setLimit(PAGE_SIZE); }} className={cn("flex w-full items-center gap-2 rounded-2xl bg-success/15 px-3.5 py-3 text-left ring-1 transition-shadow", filter === "coming" ? "ring-2 ring-primary" : "ring-foreground/5", filter && filter !== "coming" && "opacity-55")}><span aria-hidden className="text-xl leading-none">🥳</span><span>{t("portal.guests.summaryComing", { count: summary.acceptedPeople })}</span></button></li>
                 <li><button type="button" aria-pressed={filter === "declined"} onClick={() => { setFilter(filter === "declined" ? null : "declined"); setLimit(PAGE_SIZE); }} className={cn("flex w-full items-center gap-2 rounded-2xl bg-destructive/12 px-3.5 py-3 text-left ring-1 transition-shadow", filter === "declined" ? "ring-2 ring-primary" : "ring-foreground/5", filter && filter !== "declined" && "opacity-55")}><span aria-hidden className="text-xl leading-none">😢</span><span>{t("portal.guests.summaryDeclined", { count: summary.declined })}</span></button></li>
                 <li><button type="button" aria-pressed={filter === "maybe"} onClick={() => { setFilter(filter === "maybe" ? null : "maybe"); setLimit(PAGE_SIZE); }} className={cn("flex w-full items-center gap-2 rounded-2xl bg-sky-500/15 px-3.5 py-3 text-left ring-1 transition-shadow", filter === "maybe" ? "ring-2 ring-primary" : "ring-foreground/5", filter && filter !== "maybe" && "opacity-55")}><span aria-hidden className="text-xl leading-none">🤔</span><span>{t("portal.guests.summaryMaybe", { count: summary.maybe })}</span></button></li>
@@ -169,8 +196,7 @@ export function GuestsView({ guests, sendState }: { guests: GuestRow[]; sendStat
           </section>
 
           {summary.invited > 0 ? (
-            <section className="flex flex-col gap-3 rounded-3xl bg-card p-5 shadow-rn-card ring-1 ring-gold/40">
-              <h2 className="font-serif text-xl font-semibold">{t("portal.staffGuests.dietTitle")}</h2>
+            <CollapsibleCard title={t("portal.staffGuests.dietTitle")} summary={dietRows.length === 0 ? t("portal.staffGuests.dietNone") : dietRows.map((r) => `${t(`portal.diet.tags.${r.tag}` as TranslationKey)} ${r.count}`).join(" · ")}>
               {dietRows.length === 0 ? (
                 <p className="text-app-sm text-muted-foreground">{t("portal.staffGuests.dietNone")}</p>
               ) : (
@@ -186,7 +212,36 @@ export function GuestsView({ guests, sendState }: { guests: GuestRow[]; sendStat
                   ))}
                 </ul>
               )}
-            </section>
+            </CollapsibleCard>
+          ) : null}
+          </div>
+
+          <div className="flex flex-col gap-6 lg:col-start-2 lg:row-span-6 lg:row-start-1 lg:min-w-0">
+          {allGroupLabels.length > 0 ? (
+            <div role="group" aria-label={t("portal.guests.groupsLabel")} className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
+              {[
+                { key: null as string | null, label: t("portal.guests.groupAll"), count: guests.length },
+                ...allGroupLabels.map((l) => ({ key: l as string | null, label: l, count: guests.filter((g) => g.groupLabel === l).length })),
+                ...(hasUngrouped ? [{ key: NO_GROUP as string | null, label: t("portal.guests.groupNone"), count: guests.filter((g) => !g.groupLabel).length }] : []),
+              ].map((tab) => (
+                <button
+                  key={tab.key ?? "_all"}
+                  type="button"
+                  aria-pressed={groupFilter === tab.key}
+                  onClick={() => {
+                    setGroupFilter(tab.key);
+                    setLimit(PAGE_SIZE);
+                  }}
+                  className={cn(
+                    "flex min-h-11 shrink-0 items-center gap-2 rounded-full px-4 text-app-sm font-semibold ring-1 transition-colors",
+                    groupFilter === tab.key ? "bg-primary text-primary-foreground ring-gold/60" : "bg-card ring-gold/40 hover:ring-gold",
+                  )}
+                >
+                  {tab.label}
+                  <span className={cn("rounded-full px-2 py-0.5 text-app-xs tabular-nums", groupFilter === tab.key ? "bg-white/20" : "bg-gold/20 text-primary")}>{tab.count}</span>
+                </button>
+              ))}
+            </div>
           ) : null}
 
           {manyGuests ? (
@@ -205,54 +260,69 @@ export function GuestsView({ guests, sendState }: { guests: GuestRow[]; sendStat
             </div>
           ) : null}
 
-          {groups.map((section) => (
-            <section key={section.label || "_"} className="flex flex-col gap-3">
-              {section.label ? <h2 className="font-serif text-xl font-semibold">{section.label}</h2> : groups.length > 1 ? <h2 className="font-serif text-xl font-semibold">—</h2> : null}
-              <ul className="flex flex-col gap-2.5">
-                {section.rows.map((g) => (
-                  <li key={g.id} className="overflow-hidden rounded-2xl bg-card shadow-rn-card ring-1 ring-gold/30">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSheet({
-                          id: g.id,
-                          name: g.name,
-                          email: g.email ?? "",
-                          phone: g.phone ?? "",
-                          groupLabel: g.groupLabel ?? "",
-                          maxParty: String(g.maxParty),
-                        })
-                      }
-                      className="flex min-h-16 w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 active:bg-muted"
-                    >
-                      <span className="flex min-w-0 items-center gap-3">
-                      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary-soft to-secondary font-serif text-base font-semibold text-success ring-1 ring-gold/50 dark:!text-white" aria-hidden>
-                        {initials(g.name)}
-                      </span>
-                      <span className="flex min-w-0 flex-col">
-                        <span className="break-words font-semibold">{g.name}</span>
-                        <span className="truncate text-app-sm text-muted-foreground">{g.email ?? t("portal.guests.noEmail")}</span>
-                        {g.maxParty > 1 ? (
-                          <span className="text-app-xs text-muted-foreground">{t("portal.guests.partyUpTo", { count: g.maxParty })}</span>
-                        ) : null}
-                        {g.status === "accepted" ? <AnswerSummary guest={g} /> : null}
-                        {g.deliveryIssue ? (
-                          <span className={cn("text-app-xs font-medium", g.deliveryIssue === "bounced" ? "text-destructive" : "text-amber-700 dark:text-amber-300")}>
-                            {t(g.deliveryIssue === "bounced" ? "portal.guests.deliveryBounced" : "portal.guests.deliveryDelayed")}
-                          </span>
-                        ) : null}
-                      </span>
-                      </span>
-                      <span className={cn("shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-app-xs font-semibold", TONE[g.status])}>
-                        <span aria-hidden className="mr-1">{STATUS_EMOJI[g.status]}</span>
-                        {t(`portal.guests.status.${g.status}` as TranslationKey)}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
+          <div className="flex flex-col gap-6">
+          {groups.map((section) => {
+            const title = section.label || (groups.length > 1 ? t("portal.guests.groupNone") : "");
+            const list = (
+                <ul className="flex flex-col gap-2.5">
+                  {section.rows.map((g) => (
+                    <li key={g.id} className="overflow-hidden rounded-2xl bg-card shadow-rn-card ring-1 ring-gold/30">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSheet({
+                            id: g.id,
+                            name: g.name,
+                            email: g.email ?? "",
+                            phone: g.phone ?? "",
+                            groupLabel: g.groupLabel ?? "",
+                            maxParty: String(g.maxParty),
+                          })
+                        }
+                        className="flex min-h-16 w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 active:bg-muted"
+                      >
+                        <span className="flex min-w-0 items-center gap-3">
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary-soft to-secondary font-serif text-base font-semibold text-success ring-1 ring-gold/50 dark:!text-white" aria-hidden>
+                          {initials(g.name)}
+                        </span>
+                        <span className="flex min-w-0 flex-col">
+                          <span className="break-words font-semibold">{g.name}</span>
+                          <span className="truncate text-app-sm text-muted-foreground">{g.email ?? t("portal.guests.noEmail")}</span>
+                          {g.maxParty > 1 ? (
+                            <span className="text-app-xs text-muted-foreground">{t("portal.guests.partyUpTo", { count: g.maxParty })}</span>
+                          ) : null}
+                          {g.status === "accepted" ? <AnswerSummary guest={g} /> : null}
+                          {g.deliveryIssue ? (
+                            <span className={cn("text-app-xs font-medium", g.deliveryIssue === "bounced" ? "text-destructive" : "text-amber-700 dark:text-amber-300")}>
+                              {t(g.deliveryIssue === "bounced" ? "portal.guests.deliveryBounced" : "portal.guests.deliveryDelayed")}
+                            </span>
+                          ) : null}
+                        </span>
+                        </span>
+                        <span className={cn("shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-app-xs font-semibold", TONE[g.status])}>
+                          <span aria-hidden className="mr-1">{STATUS_EMOJI[g.status]}</span>
+                          {t(`portal.guests.status.${g.status}` as TranslationKey)}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+            );
+            // Under a single group tab, or with only one unnamed group, there is nothing to fold.
+            if (groupFilter !== null || !title) {
+              return (
+                <section key={section.label || "_"} className="flex flex-col gap-3">
+                  {list}
+                </section>
+              );
+            }
+            return (
+              <CollapsibleCard key={section.label || "_"} plain title={title} badge={section.rows.length}>
+                {list}
+              </CollapsibleCard>
+            );
+          })}
+          </div>
 
           {visible.length > limit ? (
             <Button type="button" variant="outline" className="self-center rounded-full border-gold/60" onClick={() => setLimit((n) => n + PAGE_SIZE)}>
@@ -261,8 +331,10 @@ export function GuestsView({ guests, sendState }: { guests: GuestRow[]; sendStat
             </Button>
           ) : null}
 
-          <div className="flex flex-col gap-3">
-            <div className="hidden grid-cols-1 gap-2 sm:grid sm:grid-cols-2">
+          </div>
+
+          <div className="flex flex-col gap-3 lg:col-start-1 lg:mb-6">
+            <div className="hidden grid-cols-1 gap-2 sm:grid sm:grid-cols-2 lg:grid-cols-1">
               <Button type="button" variant="outline" size="cta" className="w-full rounded-full border-gold/60" onClick={() => setSheet({ ...emptyDraft })}>
                 <Plus className="size-5" aria-hidden />
                 {t("portal.guests.add")}
@@ -277,11 +349,10 @@ export function GuestsView({ guests, sendState }: { guests: GuestRow[]; sendStat
             </Button>
           </div>
 
-          {/* Mobile only: floating actions in the bottom-right corner, above the tab bar (and the send bar when shown). */}
+          {/* Mobile only: floating actions in the bottom-right corner, just above the tab bar.  */}
           <div
             className={cn(
-              "fixed right-4 z-20 flex flex-col items-end gap-3 sm:hidden",
-              sendBarShown ? "bottom-[calc(8.25rem+env(safe-area-inset-bottom))]" : "bottom-[calc(5rem+env(safe-area-inset-bottom))]",
+              "kb-hide fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-20 flex flex-col items-end gap-3 sm:hidden",
             )}
           >
             <button
@@ -305,18 +376,18 @@ export function GuestsView({ guests, sendState }: { guests: GuestRow[]; sendStat
       )}
 
       {guests.length > 0 && sendState.missingEmail > 0 ? (
-        <p className="rounded-xl bg-amber-500/10 px-4 py-3 text-app-sm">{t("portal.guestSend.missingEmail", { count: sendState.missingEmail })}</p>
+        <p className="rounded-xl bg-amber-500/10 px-4 py-3 text-app-sm lg:col-start-1 lg:mb-6">{t("portal.guestSend.missingEmail", { count: sendState.missingEmail })}</p>
       ) : null}
       {guests.length > 0 && sendState.published && !sendState.enabled ? (
-        <p className="rounded-xl bg-foreground/5 px-4 py-3 text-app-sm text-muted-foreground">{t("portal.guestSend.disabled")}</p>
+        <p className="rounded-xl bg-foreground/5 px-4 py-3 text-app-sm text-muted-foreground lg:col-start-1 lg:mb-6">{t("portal.guestSend.disabled")}</p>
       ) : null}
       {guests.length > 0 && sendState.enabled && !sendState.published ? (
-        <p className="rounded-xl bg-foreground/5 px-4 py-3 text-app-sm text-muted-foreground">{t("portal.guestSend.needDesign")}</p>
+        <p className="rounded-xl bg-foreground/5 px-4 py-3 text-app-sm text-muted-foreground lg:col-start-1 lg:mb-6">{t("portal.guestSend.needDesign")}</p>
       ) : null}
 
       {sendState.enabled && sendState.published && (sendState.inviteCount > 0 || sendState.reminderCount > 0) ? (
-        <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-10 -mx-4 border-t border-foreground/8 bg-background/95 px-4 py-3 backdrop-blur sm:bottom-4 sm:mx-0 sm:rounded-2xl sm:border">
-          <Button type="button" variant="success" size="cta" className="w-full" onClick={() => setSendMode(sendState.inviteCount > 0 ? "invite" : "reminder")}>
+        <div className="flex flex-col pb-12 pt-1 sm:pb-0 lg:col-start-1 lg:pb-0">
+          <Button type="button" variant="success" size="cta" className="w-full lg:w-full" onClick={() => setSendMode(sendState.inviteCount > 0 ? "invite" : "reminder")}>
             {sendState.inviteCount > 0
               ? t("portal.guestSend.sendInvite", { count: sendState.inviteCount })
               : t("portal.guestSend.sendReminder", { count: sendState.reminderCount })}
@@ -358,7 +429,7 @@ export function GuestsView({ guests, sendState }: { guests: GuestRow[]; sendStat
               <GuestForm
                 key={sheet.id ?? "new"}
                 initial={sheet}
-                existingGroups={groups.map((g) => g.label).filter(Boolean)}
+                existingGroups={allGroupLabels}
                 onCancel={() => setSheet(null)}
                 onDone={() => {
                   setSheet(null);
@@ -383,6 +454,7 @@ export function GuestsView({ guests, sendState }: { guests: GuestRow[]; sendStat
               onDone={(added) => {
                 setImporting(false);
                 toast.success(t("portal.guests.importDone", { count: added }));
+                if (added > 0) celebrate({ emoji: "🥳", title: t("portal.guests.celebrateImportTitle"), body: t("portal.guests.celebrateImportBody", { count: added }), confetti: true });
                 router.refresh();
               }}
             />
@@ -411,6 +483,8 @@ export function GuestsView({ guests, sendState }: { guests: GuestRow[]; sendStat
     </div>
   );
 }
+
+const DEFAULT_GROUPS = ["Familie", "Venner", "Kolleger"];
 
 function GuestForm({
   initial,
@@ -443,38 +517,45 @@ function GuestForm({
     );
   }
 
+  // Ready-made groups first, then any the couple already uses (matched ignoring case so "familie" is not repeated).
+  const groups = [...existingGroups, ...DEFAULT_GROUPS.filter((d) => !existingGroups.some((g) => g.toLowerCase() === d.toLowerCase()))];
+  const party = Number(form.maxParty) || 1;
+  const setParty = (n: number) => set("maxParty", String(Math.min(MAX_PARTY, Math.max(1, n))));
+
   return (
-    <form onSubmit={submit} className="mx-auto flex w-full max-w-lg flex-col gap-4 pb-2">
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="g-name">{t("portal.guests.fieldName")}</Label>
-        <Input id="g-name" required value={form.name} maxLength={80} onChange={(e) => set("name", e.target.value)} className="h-12 !text-base" autoComplete="off" />
-      </div>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="g-email">{t("portal.guests.fieldEmail")}</Label>
-        <Input id="g-email" type="email" inputMode="email" value={form.email} maxLength={254} onChange={(e) => set("email", e.target.value)} className="h-12 !text-base" autoComplete="off" />
-      </div>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="g-group">{t("portal.guests.fieldGroup")}</Label>
-        <Input
-          id="g-group"
-          value={form.groupLabel}
-          maxLength={40}
-          placeholder={t("portal.guests.fieldGroupHint")}
-          onChange={(e) => set("groupLabel", e.target.value)}
-          className="h-12 !text-base"
-          autoComplete="off"
-        />
-        {existingGroups.length > 0 ? (
-          <div className="flex flex-wrap gap-2">
-            {existingGroups.map((g) => (
+    <form onSubmit={submit} className="mx-auto flex w-full max-w-lg flex-col gap-5 pb-2">
+      <div className="flex flex-col gap-3.5">
+        <IconField id="g-name" icon={UserRound} label={t("portal.guests.fieldName")}>
+          <Input id="g-name" required value={form.name} maxLength={80} onChange={(e) => set("name", e.target.value)} className="h-12 !pl-10 !text-base" autoComplete="off" />
+        </IconField>
+        <IconField id="g-email" icon={Mail} label={t("portal.guests.fieldEmail")}>
+          <Input id="g-email" type="email" inputMode="email" value={form.email} maxLength={254} onChange={(e) => set("email", e.target.value)} className="h-12 !pl-10 !text-base" autoComplete="off" />
+        </IconField>
+        <IconField id="g-phone" icon={Phone} label={t("portal.guests.fieldPhone")}>
+          <Input id="g-phone" type="tel" inputMode="tel" value={form.phone} maxLength={30} onChange={(e) => set("phone", e.target.value)} className="h-12 !pl-10 !text-base" autoComplete="off" />
+        </IconField>
+        <IconField id="g-group" icon={Tag} label={t("portal.guests.fieldGroup")}>
+          <Input
+            id="g-group"
+            value={form.groupLabel}
+            maxLength={40}
+            placeholder={t("portal.guests.fieldGroupHint")}
+            onChange={(e) => set("groupLabel", e.target.value)}
+            className="h-12 !pl-10 !text-base"
+            autoComplete="off"
+          />
+        </IconField>
+        {groups.length > 0 ? (
+          <div className="-mt-1 flex flex-wrap gap-2">
+            {groups.map((g) => (
               <button
                 key={g}
                 type="button"
                 aria-pressed={form.groupLabel === g}
                 onClick={() => set("groupLabel", form.groupLabel === g ? "" : g)}
                 className={cn(
-                  "min-h-11 rounded-full px-4 text-app-sm font-semibold ring-1 transition-colors",
-                  form.groupLabel === g ? "bg-primary !text-primary-foreground ring-primary" : "bg-card ring-foreground/15 hover:bg-muted/60",
+                  "min-h-9 rounded-full px-3.5 text-app-sm font-semibold ring-1 transition-colors",
+                  form.groupLabel === g ? "bg-primary !text-primary-foreground ring-primary" : "bg-primary-soft/60 ring-gold/40 hover:bg-primary-soft",
                 )}
               >
                 {g}
@@ -483,32 +564,39 @@ function GuestForm({
           </div>
         ) : null}
       </div>
-      <div className="grid grid-cols-2 items-end gap-3">
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="g-party">{t("portal.guests.fieldMaxParty")}</Label>
-          <select
-            id="g-party"
-            value={form.maxParty}
-            onChange={(e) => set("maxParty", e.target.value)}
-            className="h-12 w-full rounded-2xl border border-gold/40 bg-card px-3 text-base"
+      <div className="flex items-center justify-between gap-4 rounded-2xl bg-primary-soft/50 px-4 py-3 ring-1 ring-gold/30">
+        <Label htmlFor="g-party" className="max-w-[11rem] leading-snug">
+          {t("portal.guests.fieldMaxParty")}
+        </Label>
+        <div className="flex items-center gap-3" role="group" aria-label={t("portal.guests.fieldMaxParty")}>
+          <button
+            type="button"
+            aria-label="−"
+            disabled={party <= 1}
+            onClick={() => setParty(party - 1)}
+            className="flex size-10 items-center justify-center rounded-full bg-card ring-1 ring-gold/50 transition-transform active:scale-90 disabled:opacity-40"
           >
-            {Array.from({ length: MAX_PARTY }, (_, i) => i + 1).map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="g-phone">{t("portal.guests.fieldPhone")}</Label>
-          <Input id="g-phone" type="tel" inputMode="tel" value={form.phone} maxLength={30} onChange={(e) => set("phone", e.target.value)} className="h-12 !text-base rounded-2xl border-gold/40 bg-card" autoComplete="off" />
+            <Minus className="size-4" aria-hidden />
+          </button>
+          <output id="g-party" className="w-6 text-center font-serif text-xl font-semibold tabular-nums">
+            {party}
+          </output>
+          <button
+            type="button"
+            aria-label="+"
+            disabled={party >= MAX_PARTY}
+            onClick={() => setParty(party + 1)}
+            className="flex size-10 items-center justify-center rounded-full bg-card ring-1 ring-gold/50 transition-transform active:scale-90 disabled:opacity-40"
+          >
+            <Plus className="size-4" aria-hidden />
+          </button>
         </div>
       </div>
-      <div className="flex gap-2">
-        <Button type="submit" variant="success" size="cta" className="flex-1" disabled={busy}>
+      <div className="flex flex-col gap-2">
+        <Button type="submit" variant="success" size="cta" disabled={busy}>
           {t("portal.guests.save")}
         </Button>
-        <Button type="button" variant="outline" size="cta" onClick={onCancel}>
+        <Button type="button" variant="ghost" size="cta" onClick={onCancel}>
           {t("portal.guests.cancel")}
         </Button>
       </div>
@@ -518,6 +606,21 @@ function GuestForm({
         </Button>
       ) : null}
     </form>
+  );
+}
+
+/** A labelled input with a leading icon, used by the guest form. */
+function IconField({ id, icon: Icon, label, children }: { id: string; icon: LucideIcon; label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id} className="text-app-sm font-semibold text-muted-foreground">
+        {label}
+      </Label>
+      <div className="relative">
+        <Icon className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-gold" aria-hidden />
+        {children}
+      </div>
+    </div>
   );
 }
 

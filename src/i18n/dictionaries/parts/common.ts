@@ -1,4 +1,5 @@
 export const commonNb = {
+  skipToContent: "Hopp til hovedinnhold",
   app: {
     description: "Administrasjon av lokaler, bookinger og økonomi.",
   },
@@ -122,6 +123,13 @@ export const commonNb = {
     prevPage: "Forrige side",
     nextPage: "Neste side",
     pageOf: "Side {current} / {total}",
+    prev: "Forrige",
+    next: "Neste",
+  },
+  view: {
+    list: "Liste",
+    calendar: "Kalender",
+    switchAria: "Bytt visning",
   },
   saving: "Lagrer…",
   deleting: "Sletter…",

@@ -16,7 +16,6 @@ export function AdminSidebar({
   supportOpenCount?: number;
 }) {
   const { t } = useTranslation();
-  const copyrightYear = new Date().getFullYear();
 
   return (
     <aside
@@ -29,7 +28,7 @@ export function AdminSidebar({
         <div className="flex items-center gap-3 md:gap-3.5">
           <Link
             href="/admin"
-            className="relative flex size-12 shrink-0 overflow-hidden rounded-xl ring-1 ring-white/20 [--brand-tile:#0c1f16] dark:[--brand-tile:#1a4331] md:size-14"
+            className="relative flex size-12 shrink-0 overflow-hidden rounded-xl ring-1 ring-white/20 [--brand-tile:#13233a] dark:[--brand-tile:#3d62cf] md:size-14"
             aria-label={t("adminNav.overviewAria", { appName: APP_NAME })}
           >
             <AppBrandLogo
@@ -56,13 +55,7 @@ export function AdminSidebar({
       </nav>
 
       <footer className="shrink-0 border-t border-sidebar-border px-[length:calc(var(--app-card-padding)*0.35)] py-4 md:px-[length:calc(var(--app-card-padding)*0.45)] md:py-5">
-        <AdminContextSwitch active="platform" className="mb-3" />
-        <p
-          className="text-app-xs leading-snug text-white/55"
-          suppressHydrationWarning
-        >
-          © {copyrightYear} {APP_NAME}
-        </p>
+        <AdminContextSwitch active="platform" />
       </footer>
     </aside>
   );

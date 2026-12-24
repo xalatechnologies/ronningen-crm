@@ -1,5 +1,6 @@
 "use client";
 
+import { ListPagination } from "@/components/ui/list-pagination";
 import type {
   BookingListRow,
   BookingStatus,
@@ -9,8 +10,12 @@ import {
   BookingsMonthCalendarToolbar,
   useBookingsMonthCalendarNavigation,
 } from "@/components/bookings/bookings-month-calendar";
+import { SegmentedFilter } from "@/components/ui/segmented-filter";
+import { ViewSwitch } from "@/components/ui/view-switch";
+import { statusDotClass, statusTextClass } from "@/components/ui/status-badge";
 import { BookingDetailSheet } from "@/components/bookings/booking-detail-sheet";
 import { BookingListContractAction } from "@/components/bookings/booking-list-contract-action";
+import { BookingListPortalAction } from "@/components/bookings/booking-list-portal-action";
 import { BookingStatusBadge } from "@/components/bookings/booking-status-badge";
 import { AppPageHeader } from "@/components/layout/app-page-header";
 import { ConfirmActionDialog } from "@/components/ui/confirm-action-dialog";
@@ -29,10 +34,6 @@ import { APP_LIST_ROW_DATE, APP_TABLE_HEAD, APP_TABLE_HEAD_BAR } from "@/lib/tab
 import {
   ArrowDownRight,
   ArrowUpRight,
-  CalendarDays,
-  ChevronLeft,
-  ChevronRight,
-  List,
   Phone,
   Plus,
   RotateCcw,
@@ -167,67 +168,17 @@ function BookingsFiltersSection({
       <div className="flex min-w-0 flex-col gap-4">
         <div className="min-w-0 w-full">
             <p className={filterEyebrowClass}>{t("common.fields.status")}</p>
-            <div
-              className="grid min-w-0 w-full grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3"
-              role="group"
-              aria-label={t("bookings.filterStatusAria")}
-            >
-              {(
-                [
-                  ["all", t("common.actions.all"), filterCounts.all, null],
-                  ["confirmed", statusLabel("confirmed", t), filterCounts.confirmed, "emerald"],
-                  ["pending", statusLabel("pending", t), filterCounts.pending, "amber"],
-                  ["cancelled", statusLabel("cancelled", t), filterCounts.cancelled, "rose"],
-                ] as const
-              ).map(([key, label, count, tone]) => {
-                const active = filter === key;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setFilter(key)}
-                    className={cn(
-                      "flex min-h-12 w-full min-w-0 items-center justify-between gap-2 rounded-xl px-4 py-3 text-left transition-colors sm:gap-3 md:min-h-[3.25rem] md:py-3.5",
-                      active
-                        ? "bg-success !text-white [&_svg]:!text-white"
-                        : "bg-card text-foreground ring-1 ring-foreground/20 hover:bg-muted hover:ring-foreground/35",
-                    )}
-                  >
-                    <span className="flex min-w-0 items-center gap-2">
-                      {tone ? (
-                        <span
-                          className={cn(
-                            "size-2 shrink-0 rounded-full",
-                            tone === "emerald" && "bg-emerald-500",
-                            tone === "amber" && "bg-amber-500",
-                            tone === "rose" && "bg-red-500",
-                          )}
-                          aria-hidden
-                        />
-                      ) : null}
-                      <span
-                        className={cn(
-                          "truncate font-heading text-app-sm font-semibold sm:text-app-base",
-                          active ? "!text-white" : undefined,
-                        )}
-                      >
-                        {label}
-                      </span>
-                    </span>
-                    <span
-                      className={cn(
-                        "bookings-list-filter-count inline-flex shrink-0 min-w-[1.75rem] items-center justify-center rounded-full px-2 py-0.5 text-app-sm font-bold tabular-nums",
-                        active
-                          ? "bg-white/20 !text-white"
-                          : "bg-muted text-foreground",
-                      )}
-                    >
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+            <SegmentedFilter
+              ariaLabel={t("bookings.filterStatusAria")}
+              value={filter}
+              onChange={setFilter}
+              options={[
+                { key: "all", label: t("common.actions.all"), count: filterCounts.all },
+                { key: "confirmed", label: statusLabel("confirmed", t), count: filterCounts.confirmed, tone: "success" },
+                { key: "pending", label: statusLabel("pending", t), count: filterCounts.pending, tone: "warning" },
+                { key: "cancelled", label: statusLabel("cancelled", t), count: filterCounts.cancelled, tone: "danger" },
+              ]}
+            />
           </div>
 
         <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:items-end xl:grid-cols-[repeat(4,minmax(0,1fr))_auto]">
@@ -369,44 +320,13 @@ function FindBookingsCardHeader({
           title={t("bookings.title")}
           actions={
           <div className="flex flex-wrap items-center gap-3 lg:shrink-0">
-            <div
-              className="inline-flex rounded-xl bg-muted p-1"
-              role="tablist"
-              aria-label={t("bookings.switchViewAria")}
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={view === "list"}
-                onClick={() => setView("list")}
-                className={cn(
-                  "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-5 py-2.5 text-app-sm font-semibold transition-colors outline-none select-none md:min-h-12 md:px-6 md:text-app-base",
-                  "focus-visible:ring-2 focus-visible:ring-success/35 focus-visible:ring-offset-2",
-                  view === "list"
-                    ? "bg-success !text-white [&_svg]:!text-white"
-                    : "text-rn-text-body hover:bg-card",
-                )}
-              >
-                <List className="size-5 shrink-0 opacity-90" aria-hidden />
-                {t("bookings.list")}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={view === "calendar"}
-                onClick={() => setView("calendar")}
-                className={cn(
-                  "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-5 py-2.5 text-app-sm font-semibold transition-colors outline-none select-none md:min-h-12 md:px-6 md:text-app-base",
-                  "focus-visible:ring-2 focus-visible:ring-success/35 focus-visible:ring-offset-2",
-                  view === "calendar"
-                    ? "bg-success !text-white [&_svg]:!text-white"
-                    : "text-rn-text-body hover:bg-card",
-                )}
-              >
-                <CalendarDays className="size-5 shrink-0 opacity-90" aria-hidden />
-                {t("bookings.calendar")}
-              </button>
-            </div>
+            <ViewSwitch
+              value={view}
+              onChange={setView}
+              listLabel={t("common.view.list")}
+              calendarLabel={t("common.view.calendar")}
+              ariaLabel={t("common.view.switchAria")}
+            />
             {canManageBookings ? (
               <Link
                 href="/app/bookings/new"
@@ -802,8 +722,8 @@ export function BookingsList({
                                 className={cn(
                                   "h-full rounded-full",
                                   row.paidFraction >= 1
-                                    ? "bg-emerald-600"
-                                    : "bg-amber-500",
+                                    ? statusDotClass("success")
+                                    : statusDotClass("warning"),
                                 )}
                                 style={{
                                   width: `${Math.round(row.paidFraction * 100)}%`,
@@ -814,8 +734,8 @@ export function BookingsList({
                               className={cn(
                                 "bookings-list-row-paid font-bold",
                                 row.paidFraction >= 1
-                                  ? "text-emerald-700"
-                                  : "text-amber-600",
+                                  ? statusTextClass("success")
+                                  : statusTextClass("warning"),
                               )}
                             >
                               {row.paidLabel}
@@ -834,10 +754,16 @@ export function BookingsList({
                         status={row.status}
                       />
                     </div>
-                    <div className="col-span-6 mt-3 flex items-center justify-end sm:col-span-2 sm:mt-0">
+                    <div className="col-span-6 mt-3 flex flex-col items-end justify-center gap-2 sm:col-span-2 sm:mt-0">
                       <BookingListContractAction
                         bookingId={row.id}
                         contract={row.contract}
+                      />
+                      <BookingListPortalAction
+                        bookingId={row.id}
+                        customer={row.customer}
+                        state={row.portalState}
+                        cancelled={Boolean(row.dimmed)}
                       />
                     </div>
                   </div>
@@ -845,8 +771,9 @@ export function BookingsList({
               )}
             </div>
 
-            <div className="flex flex-col items-stretch justify-between gap-4 border-t border-foreground/8 bg-muted/40 px-6 py-5 sm:flex-row sm:items-center sm:px-8 md:py-6">
-              <span className="bookings-list-footer-caption font-medium text-rn-footer-text">
+            <ListPagination
+  summaryClassName="bookings-list-footer-caption"
+  summary={<>
                 {bookings.length === 0
                   ? t("bookings.footer.noBookings")
                   : filtered.length === 0
@@ -877,40 +804,11 @@ export function BookingsList({
                                 })
                               : ` ${t("bookings.footer.bookingsWord")}`,
                         })}
-              </span>
-              {filtered.length > TENANT_LIST_PAGE_SIZE ? (
-              <div className="flex items-center justify-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon-sm"
-                  className="size-10 rounded-xl border border-foreground/30 bg-card shadow-none hover:bg-muted disabled:border-foreground/15"
-                  disabled={currentPage <= 1}
-                  aria-label={t("common.pagination.prevPage")}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                >
-                  <ChevronLeft className="size-[18px]" />
-                </Button>
-                <span className="min-w-[5.5rem] text-center text-app-sm font-semibold tabular-nums text-muted-foreground">
-                  {t("common.pagination.pageOf", {
-                    current: currentPage,
-                    total: totalPages,
-                  })}
-                </span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon-sm"
-                  className="size-10 rounded-xl border border-foreground/30 bg-card shadow-none hover:bg-muted disabled:border-foreground/15"
-                  disabled={currentPage >= totalPages}
-                  aria-label={t("common.pagination.nextPage")}
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                >
-                  <ChevronRight className="size-[18px]" />
-                </Button>
-              </div>
-              ) : null}
-            </div>
+              </>}
+  page={currentPage}
+  totalPages={totalPages}
+  onPageChange={setPage}
+/>
             </div>
           </div>
         </>
