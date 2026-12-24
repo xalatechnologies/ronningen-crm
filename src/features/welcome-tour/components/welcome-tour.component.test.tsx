@@ -146,6 +146,15 @@ describe("WelcomeTour: pointing at the real thing", () => {
     expect(dialog()!.style.left).toBe("");
     expect(dialog()!.className).toContain("bottom-3");
   });
+
+  it("holds the card back while a step's target is still being looked for", async () => {
+    const user = userEvent.setup();
+    render(<Page />);
+    vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([] as unknown as DOMRectList);
+    await user.click(screen.getByRole("button", { name: "Neste" }));
+    await new Promise((r) => setTimeout(r, 300));
+    expect(dialog()!.className).toContain("opacity-0");
+  });
 });
 
 describe("WelcomeTour: closing", () => {

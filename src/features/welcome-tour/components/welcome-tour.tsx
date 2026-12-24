@@ -31,6 +31,8 @@ const ICONS: Record<TourIconName, LucideIcon> = {
 
 const MEASURE_INTERVAL_MS = 250;
 const RING_PADDING = 4;
+/** How long a step waits for its target (the page may still be loading) before the card shows in the corner. */
+const FIND_GRACE_MS = 2500;
 
 type Layout = { box: Box | null; placement: CardPlacement | null };
 
@@ -86,6 +88,7 @@ export function WelcomeTour({ impersonating }: { impersonating: boolean }) {
   const [closedNow, setClosedNow] = useState(false);
   const [index, setIndex] = useState(0);
   const [layout, setLayout] = useState<Layout>({ box: null, placement: null });
+  const [graceOver, setGraceOver] = useState<string | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
 
   const autoOpen = ready && !closedNow && shouldAutoShowTour({ account, impersonating });
@@ -126,6 +129,13 @@ export function WelcomeTour({ impersonating }: { impersonating: boolean }) {
   const stepKey = step?.key;
   useEffect(() => {
     if (open) cardRef.current?.focus({ preventScroll: true });
+  }, [open, stepKey]);
+
+  // While a step's target is not found yet, the card is held back so it does not flash in the corner and then jump.
+  useEffect(() => {
+    if (!open || !stepKey) return;
+    const timer = window.setTimeout(() => setGraceOver(stepKey), FIND_GRACE_MS);
+    return () => window.clearTimeout(timer);
   }, [open, stepKey]);
 
   // Find the target and place the card. Runs on a timer and on resize, which also covers a page that is still
@@ -177,6 +187,7 @@ export function WelcomeTour({ impersonating }: { impersonating: boolean }) {
 
   const { box, placement } = layout;
   const anchored = Boolean(box && placement);
+  const searching = !anchored && step.targets.length > 0 && graceOver !== step.key;
 
   return createPortal(
     <>
@@ -196,6 +207,7 @@ export function WelcomeTour({ impersonating }: { impersonating: boolean }) {
         tabIndex={-1}
         className={cn(
           "fixed z-[61] w-[min(22rem,calc(100vw-1.5rem))] rounded-2xl border border-foreground/10 bg-card p-5 text-card-foreground shadow-lg outline-none focus-visible:ring-2 focus-visible:ring-success/40",
+          searching && "pointer-events-none opacity-0",
           !anchored && "inset-x-3 bottom-3 w-auto sm:inset-x-auto sm:end-4 sm:bottom-4 sm:w-[22rem]",
         )}
         style={anchored && placement ? { left: placement.left, top: placement.top } : undefined}
