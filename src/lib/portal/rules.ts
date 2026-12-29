@@ -14,8 +14,40 @@ export type PortalAccountRow = {
   revoked_at: string | null;
 };
 
-export function portalInviteExpiry(now: Date = new Date()): string {
-  return new Date(now.getTime() + PORTAL_INVITE_TTL_DAYS * 86_400_000).toISOString();
+/** The instant the Oslo calendar day `date` (YYYY-MM-DD) ends, i.e. 00:00 Oslo time the next day. */
+export function endOfOsloDay(date: string): Date {
+  const [y, m, d] = date.split("-").map(Number);
+  const utcGuess = Date.UTC(y, m - 1, d + 1);
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: "Europe/Oslo",
+      hourCycle: "h23",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    })
+      .formatToParts(new Date(utcGuess))
+      .map((p) => [p.type, p.value]),
+  );
+  const osloAsUtc = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute);
+  return new Date(utcGuess - (osloAsUtc - utcGuess));
+}
+
+/**
+ * An invitation stays open until the event day is over (the last day for a multi-day booking),
+ * but never less than PORTAL_INVITE_TTL_DAYS, so a near or past event still gets time to accept.
+ * Without an event date it is PORTAL_INVITE_TTL_DAYS.
+ */
+export function portalInviteExpiry(
+  event: { eventDate: string | null; eventEndDate?: string | null } | null,
+  now: Date = new Date(),
+): string {
+  const minimum = now.getTime() + PORTAL_INVITE_TTL_DAYS * 86_400_000;
+  const lastDay = event?.eventEndDate || event?.eventDate;
+  const eventEnd = lastDay ? endOfOsloDay(lastDay).getTime() : 0;
+  return new Date(Math.max(minimum, eventEnd)).toISOString();
 }
 
 export function portalInviteState(

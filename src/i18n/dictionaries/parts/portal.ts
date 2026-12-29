@@ -60,7 +60,7 @@ export const portalNb = {
     subject: "Din kundeportal hos {org}",
     body: "Hei {name}, takk for at du signerte avtalen med {org}. Opprett en konto i kundeportalen for å planlegge arrangementet og holde kontakten med utleier.",
     cta: "Åpne kundeportalen",
-    footer: "Lenken er gyldig i {days} dager.",
+    footer: "Lenken er gyldig til og med {date}.",
   },
   staff: {
     title: "Kundeportal",
@@ -931,7 +931,7 @@ export const portalEn = {
     subject: "Your customer portal at {org}",
     body: "Hi {name}, thank you for signing the agreement with {org}. Create an account in the customer portal to plan your event and stay in touch with the venue.",
     cta: "Open the customer portal",
-    footer: "The link is valid for {days} days.",
+    footer: "The link is valid until the end of {date}.",
   },
   staff: {
     title: "Customer portal",
