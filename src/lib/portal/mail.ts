@@ -3,7 +3,6 @@ import "server-only";
 import { contractPublicOrigin } from "@/lib/contracts/mail";
 import { brandedFromAddress, sendEmail } from "@/lib/notifications/email-client";
 import type { Translator } from "@/i18n/types";
-import { PORTAL_INVITE_TTL_DAYS } from "./rules";
 
 export function portalInviteUrl(token: string): string {
   return `${contractPublicOrigin()}/portal/invite/${token}`;
@@ -23,13 +22,22 @@ export async function sendPortalInviteEmail(input: {
   accountId: string;
   organizationName: string;
   customerName: string;
+  /** When the link stops working (ISO). */
+  expiresAt: string;
+  /** Formats the last valid day in the reader's language, e.g. "14. juni 2027". */
+  formatDate: (date: Date, options?: Intl.DateTimeFormatOptions) => string;
   t: Translator;
 }) {
   const { t } = input;
   const url = portalInviteUrl(input.token);
   const body = t("portal.mail.body", { name: input.customerName, org: input.organizationName });
   const cta = t("portal.mail.cta");
-  const footer = t("portal.mail.footer", { days: PORTAL_INVITE_TTL_DAYS });
+  // expiresAt is midnight after the last valid day, so step back 1 ms to name that day.
+  const lastValidDay = input.formatDate(new Date(new Date(input.expiresAt).getTime() - 1), {
+    month: "long",
+    timeZone: "Europe/Oslo",
+  });
+  const footer = t("portal.mail.footer", { date: lastValidDay });
 
   const html = `<!DOCTYPE html>
 <html><body style="margin:0;padding:24px 12px;background:#f4f1ea;font-family:Arial,Helvetica,sans-serif;">

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { portalInviteExpiry, portalInviteState, portalInviteStatesByBooking, shouldAutoInvite } from "./rules";
+import { endOfOsloDay, portalInviteExpiry, portalInviteState, portalInviteStatesByBooking, shouldAutoInvite } from "./rules";
 
 const now = new Date("2026-11-12T10:00:00Z");
 const future = "2026-11-20T00:00:00Z";
@@ -23,9 +23,37 @@ describe("portalInviteState", () => {
   });
 });
 
+describe("endOfOsloDay", () => {
+  it("is midnight Oslo time after the day, in summer (UTC+2) and winter (UTC+1)", () => {
+    expect(endOfOsloDay("2027-06-14").toISOString()).toBe("2027-06-14T22:00:00.000Z");
+    expect(endOfOsloDay("2027-01-14").toISOString()).toBe("2027-01-14T23:00:00.000Z");
+  });
+
+  it("handles the days the clocks change", () => {
+    expect(endOfOsloDay("2027-03-28").toISOString()).toBe("2027-03-28T22:00:00.000Z");
+    expect(endOfOsloDay("2027-10-31").toISOString()).toBe("2027-10-31T23:00:00.000Z");
+  });
+});
+
 describe("portalInviteExpiry", () => {
-  it("is 14 days out", () => {
-    expect(portalInviteExpiry(now)).toBe("2026-11-26T10:00:00.000Z");
+  it("lasts until the wedding day is over", () => {
+    expect(portalInviteExpiry({ eventDate: "2027-06-14" }, now)).toBe("2027-06-14T22:00:00.000Z");
+  });
+
+  it("uses the last day of a multi-day booking", () => {
+    expect(portalInviteExpiry({ eventDate: "2027-06-14", eventEndDate: "2027-06-16" }, now)).toBe(
+      "2027-06-16T22:00:00.000Z",
+    );
+  });
+
+  it("gives at least 14 days when the event is near or past", () => {
+    expect(portalInviteExpiry({ eventDate: "2026-11-15" }, now)).toBe("2026-11-26T10:00:00.000Z");
+    expect(portalInviteExpiry({ eventDate: "2026-01-01" }, now)).toBe("2026-11-26T10:00:00.000Z");
+  });
+
+  it("is 14 days without an event date", () => {
+    expect(portalInviteExpiry({ eventDate: null }, now)).toBe("2026-11-26T10:00:00.000Z");
+    expect(portalInviteExpiry(null, now)).toBe("2026-11-26T10:00:00.000Z");
   });
 });
 

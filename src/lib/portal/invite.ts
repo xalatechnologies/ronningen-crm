@@ -32,7 +32,7 @@ export async function issuePortalInvite(input: {
 
   const { data: booking } = await admin
     .from("bookings")
-    .select("id, customer_id, organization_id, status")
+    .select("id, customer_id, organization_id, status, event_date, event_end_date")
     .eq("id", input.bookingId)
     .eq("organization_id", input.organizationId)
     .maybeSingle();
@@ -62,10 +62,11 @@ export async function issuePortalInvite(input: {
   if (existing?.accepted_at) return { ok: false, error: "already_active" };
 
   const token = generateSecretToken();
+  const expiresAt = portalInviteExpiry({ eventDate: booking.event_date, eventEndDate: booking.event_end_date });
   let accountId = existing?.id;
   if (accountId) {
     const { error } = await portalAccountsTable(admin)
-      .update({ token_hash: hashSecretToken(token), expires_at: portalInviteExpiry() } as never)
+      .update({ token_hash: hashSecretToken(token), expires_at: expiresAt } as never)
       .eq("id", accountId);
     if (error) return { ok: false, error: "db_error" };
   } else {
@@ -76,7 +77,7 @@ export async function issuePortalInvite(input: {
         customer_id: booking.customer_id,
         email,
         token_hash: hashSecretToken(token),
-        expires_at: portalInviteExpiry(),
+        expires_at: expiresAt,
         invited_by: input.invitedBy,
       } as never)
       .select("id")
@@ -85,13 +86,15 @@ export async function issuePortalInvite(input: {
     accountId = (created as unknown as { id: string }).id;
   }
 
-  const { t } = await getServerTranslation();
+  const { t, formatDate } = await getServerTranslation();
   const sent = await sendPortalInviteEmail({
     to: email,
     token,
     accountId,
     organizationName: org?.name ?? "",
     customerName: customer.name ?? "",
+    expiresAt,
+    formatDate,
     t,
   });
   return { ok: true, emailed: sent.ok };
